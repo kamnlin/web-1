@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>九宮格圖片切割與互動展示</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts (Inter 與 Noto Sans TC) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 載入 Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+        }
+        /* 自訂滑桿樣式 */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 2px 6px rgba(79, 70, 229, 0.4);
+            transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #e2e8f0;
+            border-radius: 999px;
+        }
+        .dark input[type=range]::-webkit-slider-runnable-track {
+            background: #334155;
+        }
+        /* 九宮格單元格過渡效果 */
+        .grid-tile {
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), 
+                        border-radius 0.3s ease, 
+                        box-shadow 0.3s ease;
+            will-change: transform;
+        }
+        .grid-tile.hover-active:hover {
+            transform: scale(1.04);
+            z-index: 20;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-300">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+                    <i data-lucide="grid-3x3" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg tracking-tight leading-none">九宮格視覺切割器</h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">3×3 Grid Gallery & Slicer</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- 切換自訂圖片網址按鈕 -->
+                <button id="toggleUrlBtn" class="px-3 py-2 text-sm font-medium rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition flex items-center gap-2" title="更換圖片來源">
+                    <i data-lucide="image-plus" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">更換圖片</span>
+                </button>
+                <!-- 深色模式切換 -->
+                <button id="themeToggle" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition" aria-label="切換深淺色主題">
+                    <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+                    <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 隱藏的圖片網址輸入列 -->
+        <div id="urlInputBar" class="hidden border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-4 py-3">
+            <div class="max-w-3xl mx-auto flex flex-col sm:flex-row gap-2">
+                <input type="url" id="customImgUrl" placeholder="輸入圖片網址 (https://...)" 
+                    value="https://i.postimg.cc/7Pzx5GJH/Gemini-Generated-Image-wymjwpwymjwpwymj.png"
+                    class="flex-1 px-3.5 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <div class="flex gap-2">
+                    <button id="applyUrlBtn" class="px-4 py-2 text-sm font-medium rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition whitespace-nowrap">
+                        套用圖片
+                    </button>
+                    <button id="resetUrlBtn" class="px-3 py-2 text-sm font-medium rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 transition whitespace-nowrap">
+                        重設預設
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 flex flex-col lg:flex-row gap-8 items-start">
+        
+        <!-- 左側/上方：九宮格展示舞台 -->
+        <div class="w-full lg:flex-1 flex flex-col items-center">
+            <!-- 狀態與比例資訊標籤 -->
+            <div class="w-full max-w-[600px] flex items-center justify-between mb-3 px-1 text-xs text-slate-500 dark:text-slate-400">
+                <span id="imageDimensions" class="flex items-center gap-1.5">
+                    <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                    載入圖片資訊中...
+                </span>
+                <span class="flex items-center gap-1">
+                    <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5"></i>
+                    點擊任一格檢視細節與下載
+                </span>
+            </div>
+
+            <!-- 圖片容器外框 -->
+            <div class="w-full max-w-[600px] bg-white dark:bg-slate-900 p-3 sm:p-5 rounded-3xl shadow-xl shadow-slate-200/60 dark:shadow-black/40 border border-slate-200/80 dark:border-slate-800 relative">
+                
+                <!-- 載入中遮罩 -->
+                <div id="loadingOverlay" class="absolute inset-0 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-3xl z-30 flex flex-col items-center justify-center gap-3">
+                    <div class="w-10 h-10 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+                    <p class="text-sm font-medium text-slate-600 dark:text-slate-300">正在解析高畫質圖片...</p>
+                </div>
+
+                <!-- 錯誤提示遮罩 -->
+                <div id="errorOverlay" class="hidden absolute inset-0 bg-white/95 dark:bg-slate-900/95 rounded-3xl z-30 flex flex-col items-center justify-center p-6 text-center gap-3">
+                    <div class="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 text-red-600 flex items-center justify-center">
+                        <i data-lucide="alert-circle" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="font-bold text-base">圖片載入失敗</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 max-w-xs">無法讀取該圖片網址，可能是網路連線問題或網址無效。</p>
+                    <button id="retryBtn" class="mt-2 px-4 py-2 bg-indigo-600 text-white text-xs font-medium rounded-xl hover:bg-indigo-700 transition">重新載入預設圖片</button>
+                </div>
+
+                <!-- 3x3 九宮格核心容器 -->
+                <div id="gridContainer" class="w-full grid grid-cols-3 transition-all duration-300 mx-auto overflow-visible" style="gap: 10px; aspect-ratio: 1 / 1;">
+                    <!-- 9 個格子將由 JavaScript 動態生成 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側/下方：控制面板 -->
+        <aside class="w-full lg:w-80 shrink-0 bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-lg shadow-slate-200/50 dark:shadow-black/30 border border-slate-200/80 dark:border-slate-800 space-y-6">
+            <div>
+                <h2 class="text-base font-bold flex items-center gap-2">
+                    <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-600"></i>
+                    網格顯示設定
+                </h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">即時調整九宮格排列與視覺效果</p>
+            </div>
+
+            <!-- 1. 顯示模式切換 -->
+            <div class="space-y-2.5">
+                <label class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">顯示模式</label>
+                <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl">
+                    <button id="modeGridBtn" class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                        九宮格分隔
+                    </button>
+                    <button id="modeFullBtn" class="py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="square" class="w-3.5 h-3.5"></i>
+                        完整拼合
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 網格間距調整 -->
+            <div class="space-y-3">
+                <div class="flex justify-between items-center">
+                    <label for="gapSlider" class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">網格間距</label>
+                    <span id="gapValue" class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">10 px</span>
+                </div>
+                <input type="range" id="gapSlider" min="0" max="28" value="10" class="w-full">
+                <div class="flex justify-between text-[11px] text-slate-400">
+                    <span>0px (無縫)</span>
+                    <span>14px</span>
+                    <span>28px (寬距)</span>
+                </div>
+            </div>
+
+            <!-- 3. 圓角弧度調整 -->
+            <div class="space-y-3">
+                <div class="flex justify-between items-center">
+                    <label for="radiusSlider" class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">切片圓角</label>
+                    <span id="radiusValue" class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">12 px</span>
+                </div>
+                <input type="range" id="radiusSlider" min="0" max="32" value="12" class="w-full">
+            </div>
+
+            <!-- 4. 互動效果開關 -->
+            <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                <label class="flex items-center justify-between cursor-pointer group">
+                    <span class="text-sm font-medium text-slate-700 dark:text-slate-300 group-hover:text-indigo-600 transition">懸停放大效果</span>
+                    <input type="checkbox" id="hoverToggle" checked class="sr-only peer">
+                    <div class="w-10 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600 relative"></div>
+                </label>
+
+                <label class="flex items-center justify-between cursor-pointer group">
+                    <span class="text-sm font-medium text-slate-700 dark:text-slate-300 group-hover:text-indigo-600 transition">顯示九宮格編號</span>
+                    <input type="checkbox" id="badgeToggle" checked class="sr-only peer">
+                    <div class="w-10 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600 relative"></div>
+                </label>
+            </div>
+
+            <!-- 5. 批次下載全部切片 -->
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button id="downloadAllBtn" class="w-full py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-sm font-semibold shadow-md transition flex items-center justify-center gap-2">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>依序下載全部 9 張切片</span>
+                </button>
+                <p id="corsNotice" class="hidden text-[11px] text-amber-600 dark:text-amber-400 mt-2 text-center">
+                    * 偵測到跨域限制，下載功能已自動啟用代理備援模式
+                </p>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 單格檢視與下載 Modal 彈窗 -->
+    <div id="tileModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm opacity-0 transition-opacity duration-200">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 transform scale-95 transition-transform duration-200" id="modalCard">
+            <!-- Modal 標題列 -->
+            <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span id="modalBadge" class="px-2.5 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-xs font-bold">
+                        #1 (第 1 列, 第 1 欄)
+                    </span>
+                    <h3 class="font-bold text-base">切片細節預覽</h3>
+                </div>
+                <button id="closeModalBtn" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Modal 圖片預覽區 -->
+            <div class="p-6 bg-slate-100/70 dark:bg-slate-950/50 flex flex-col items-center justify-center">
+                <div class="w-full max-w-[340px] rounded-2xl overflow-hidden shadow-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 relative">
+                    <!-- 使用 CSS background 精準呈現該格，保證零跨域失敗 -->
+                    <div id="modalPreviewBox" class="w-full" style="aspect-ratio: 1 / 1;"></div>
+                </div>
+                <p id="sliceResolutionText" class="text-xs text-slate-500 dark:text-slate-400 mt-3 font-mono">
+                    切片解析度計算中...
+                </p>
+            </div>
+
+            <!-- Modal 底部操作按鈕 -->
+            <div class="px-6 py-4 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <button id="prevTileBtn" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition" title="上一格">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+                    <button id="nextTileBtn" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition" title="下一格">
+                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <button id="downloadSingleBtn" class="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-500/20 transition flex items-center justify-center gap-2">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>下載此格切片 (PNG)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自訂 Toast 提示訊息框 (取代 alert) -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
+        <div class="bg-slate-900 dark:bg-slate-800 text-white px-4 py-2.5 rounded-2xl shadow-xl border border-slate-700 text-sm font-medium flex items-center gap-2.5">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+            <span id="toastMessage">操作完成</span>
+        </div>
+    </div>
+
+    <script>
+        // 初始化 Lucide 圖示
+        lucide.createIcons();
+
+        // 預設圖片網址
+        const DEFAULT_IMAGE_URL = 'https://i.postimg.cc/7Pzx5GJH/Gemini-Generated-Image-wymjwpwymjwpwymj.png';
+
+        // 應用程式狀態
+        const state = {
+            imageUrl: DEFAULT_IMAGE_URL,
+            naturalWidth: 1000,
+            naturalHeight: 1000,
+            aspectRatio: 1,
+            mode: 'grid', // 'grid' | 'full'
+            gap: 10,
+            radius: 12,
+            hoverEffect: true,
+            showBadges: true,
+            activeTileIndex: 0,
+            corsSupported: false,
+            loadedImageObj: null
+        };
+
+        // DOM 元素參照
+        const gridContainer = document.getElementById('gridContainer');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const errorOverlay = document.getElementById('errorOverlay');
+        const imageDimensions = document.getElementById('imageDimensions');
+        const gapSlider = document.getElementById('gapSlider');
+        const gapValue = document.getElementById('gapValue');
+        const radiusSlider = document.getElementById('radiusSlider');
+        const radiusValue = document.getElementById('radiusValue');
+        const modeGridBtn = document.getElementById('modeGridBtn');
+        const modeFullBtn = document.getElementById('modeFullBtn');
+        const hoverToggle = document.getElementById('hoverToggle');
+        const badgeToggle = document.getElementById('badgeToggle');
+        const tileModal = document.getElementById('tileModal');
+        const modalCard = document.getElementById('modalCard');
+        const modalPreviewBox = document.getElementById('modalPreviewBox');
+        const modalBadge = document.getElementById('modalBadge');
+        const sliceResolutionText = document.getElementById('sliceResolutionText');
+
+        // 顯示 Toast 提示
+        let toastTimer;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toastMessage');
+            toastMessage.textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-2');
+            }, 2800);
+        }
+
+        // 建立 9 個格子 DOM 結構
+        function initGridElements() {
+            gridContainer.innerHTML = '';
+            for (let i = 0; i < 9; i++) {
+                const row = Math.floor(i / 3);
+                const col = i % 3;
+
+                // 計算 CSS background-position 百分比 (0%, 50%, 100%)
+                const posX = col * 50;
+                const posY = row * 50;
+
+                const tile = document.createElement('div');
+                tile.className = 'grid-tile hover-active relative overflow-hidden cursor-pointer bg-slate-200 dark:bg-slate-800 select-none group';
+                tile.dataset.index = i;
+                tile.style.backgroundImage = `url("${state.imageUrl}")`;
+                tile.style.backgroundSize = '300% 300%';
+                tile.style.backgroundPosition = `${posX}% ${posY}%`;
+                tile.style.backgroundRepeat = 'no-repeat';
+                tile.style.borderRadius = `${state.radius}px`;
+
+                // 編號標籤與懸停放大鏡提示
+                tile.innerHTML = `
+                    <div class="tile-badge absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/55 backdrop-blur-sm text-white text-[11px] font-bold tracking-wide transition-opacity duration-200">
+                        ${i + 1}
+                    </div>
+                    <div class="absolute inset-0 bg-indigo-900/0 group-hover:bg-indigo-900/15 transition-colors duration-200 flex items-center justify-center">
+                        <span class="opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-white/90 dark:bg-slate-900/90 text-slate-800 dark:text-white p-2 rounded-full shadow-lg transform scale-90 group-hover:scale-100">
+                            <i data-lucide="zoom-in" class="w-4 h-4"></i>
+                        </span>
+                    </div>
+                `;
+
+                tile.addEventListener('click', () => openTileModal(i));
+                gridContainer.appendChild(tile);
+            }
+            lucide.createIcons();
+            applyVisualSettings();
+        }
+
+        // 載入圖片並偵測真實尺寸與 CORS 支援狀態
+        function loadImage(url) {
+            state.imageUrl = url;
+            loadingOverlay.classList.remove('hidden');
+            errorOverlay.classList.add('hidden');
+
+            // 1. 先用一般 Image 取得圖片原始寬高，確保不會因 CORS 阻擋畫面顯示
+            const baseImg = new Image();
+            baseImg.onload = () => {
+                state.naturalWidth = baseImg.naturalWidth || 1000;
+                state.naturalHeight = baseImg.naturalHeight || 1000;
+                state.aspectRatio = state.naturalWidth / state.naturalHeight;
+
+                // 更新容器比例與資訊顯示
+                gridContainer.style.aspectRatio = `${state.naturalWidth} / ${state.naturalHeight}`;
+                imageDimensions.innerHTML = `
+                    <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                    原圖尺寸: ${state.naturalWidth} × ${state.naturalHeight} px
+                `;
+                lucide.createIcons();
+
+                initGridElements();
+                loadingOverlay.classList.add('hidden');
+
+                // 2. 測試是否支援 CORS 以供 Canvas 直接切割下載
+                testCorsImage(url);
+            };
+
+            baseImg.onerror = () => {
+                loadingOverlay.classList.add('hidden');
+                errorOverlay.classList.remove('hidden');
+            };
+
+            baseImg.src = url;
+        }
+
+        // 測試 CORS 載入（用於 Canvas 匯出切片）
+        function testCorsImage(url) {
+            const corsImg = new Image();
+            corsImg.crossOrigin = 'Anonymous';
+            corsImg.onload = () => {
+                state.corsSupported = true;
+                state.loadedImageObj = corsImg;
+                document.getElementById('corsNotice').classList.add('hidden');
+            };
+            corsImg.onerror = () => {
+                state.corsSupported = false;
+                state.loadedImageObj = null;
+                document.getElementById('corsNotice').classList.remove('hidden');
+            };
+            // 加上時間戳避免快取無 CORS header 的版本
+            const separator = url.includes('?') ? '&' : '?';
+            corsImg.src = `${url}${separator}cors_check=${Date.now()}`;
+        }
+
+        // 套用當前的間距、圓角、模式與開關狀態
+        function applyVisualSettings() {
+            const tiles = document.querySelectorAll('.grid-tile');
+            const badges = document.querySelectorAll('.tile-badge');
+
+            if (state.mode === 'full') {
+                // 完整拼合模式：無間距、無圓角、無標籤
+                gridContainer.style.gap = '0px';
+                gridContainer.style.borderRadius = `${state.radius}px`;
+                gridContainer.style.overflow = 'hidden';
+
+                tiles.forEach(tile => {
+                    tile.style.borderRadius = '0px';
+                    tile.classList.remove('hover-active');
+                });
+                badges.forEach(badge => badge.style.opacity = '0');
+            } else {
+                // 九宮格分隔模式
+                gridContainer.style.gap = `${state.gap}px`;
+                gridContainer.style.borderRadius = '0px';
+                gridContainer.style.overflow = 'visible';
+
+                tiles.forEach(tile => {
+                    tile.style.borderRadius = `${state.radius}px`;
+                    if (state.hoverEffect) {
+                        tile.classList.add('hover-active');
+                    } else {
+                        tile.classList.remove('hover-active');
+                    }
+                });
+
+                badges.forEach(badge => {
+                    badge.style.opacity = state.showBadges ? '1' : '0';
+                });
+            }
+        }
+
+        // 切換模式 UI 更新
+        function setMode(newMode) {
+            state.mode = newMode;
+            if (newMode === 'grid') {
+                modeGridBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm transition flex items-center justify-center gap-1.5';
+                modeFullBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center justify-center gap-1.5';
+                gapSlider.disabled = false;
+                gapSlider.parentElement.classList.remove('opacity-50');
+            } else {
+                modeFullBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm transition flex items-center justify-center gap-1.5';
+                modeGridBtn.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center justify-center gap-1.5';
+                gapSlider.disabled = true;
+                gapSlider.parentElement.classList.add('opacity-50');
+            }
+            applyVisualSettings();
+        }
+
+        // 開啟單格預覽彈窗
+        function openTileModal(index) {
+            state.activeTileIndex = index;
+            updateModalContent();
+
+            tileModal.classList.remove('hidden');
+            tileModal.classList.add('flex');
+            requestAnimationFrame(() => {
+                tileModal.classList.remove('opacity-0');
+                modalCard.classList.remove('scale-95');
+                modalCard.classList.add('scale-100');
+            });
+        }
+
+        // 關閉預覽彈窗
+        function closeTileModal() {
+            tileModal.classList.add('opacity-0');
+            modalCard.classList.remove('scale-100');
+            modalCard.classList.add('scale-95');
+            setTimeout(() => {
+                tileModal.classList.add('hidden');
+                tileModal.classList.remove('flex');
+            }, 200);
+        }
+
+        // 更新彈窗內的切片預覽內容
+        function updateModalContent() {
+            const i = state.activeTileIndex;
+            const row = Math.floor(i / 3);
+            const col = i % 3;
+            const posX = col * 50;
+            const posY = row * 50;
+
+            modalBadge.textContent = `#${i + 1} (第 ${row + 1} 列, 第 ${col + 1} 欄)`;
+            modalPreviewBox.style.aspectRatio = `${state.naturalWidth} / ${state.naturalHeight}`;
+            modalPreviewBox.style.backgroundImage = `url("${state.imageUrl}")`;
+            modalPreviewBox.style.backgroundSize = '300% 300%';
+            modalPreviewBox.style.backgroundPosition = `${posX}% ${posY}%`;
+            modalPreviewBox.style.backgroundRepeat = 'no-repeat';
+
+            const sliceW = Math.round(state.naturalWidth / 3);
+            const sliceH = Math.round(state.naturalHeight / 3);
+            sliceResolutionText.textContent = `單格切片尺寸：約 ${sliceW} × ${sliceH} px`;
+        }
+
+        // 使用 Canvas 切割並下載指定編號的切片
+        async function downloadTileSlice(index) {
+            const row = Math.floor(index / 3);
+            const col = index % 3;
+
+            const drawAndSave = (imgElement) => {
+                const canvas = document.createElement('canvas');
+                const sliceW = Math.floor(imgElement.naturalWidth / 3);
+                const sliceH = Math.floor(imgElement.naturalHeight / 3);
+
+                canvas.width = sliceW;
+                canvas.height = sliceH;
+                const ctx = canvas.getContext('2d');
+
+                ctx.drawImage(
+                    imgElement,
+                    col * sliceW, row * sliceH, sliceW, sliceH,
+                    0, 0, sliceW, sliceH
+                );
+
+                canvas.toBlob((blob) => {
+                    if (!blob) {
+                        showToast('無法產生圖片檔案，請稍後再試');
+                        return;
+                    }
+                    const link = document.createElement('a');
+                    link.download = `grid-slice-${index + 1}-r${row + 1}c${col + 1}.png`;
+                    link.href = URL.createObjectURL(blob);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(link.href);
+                    showToast(`已下載第 ${index + 1} 格切片！`);
+                }, 'image/png');
+            };
+
+            // 優先使用已成功 CORS 載入的圖片物件
+            if (state.corsSupported && state.loadedImageObj) {
+                drawAndSave(state.loadedImageObj);
+                return;
+            }
+
+            // 若來源不支援直接 CORS，透過公開圖片代理轉載以進行 Canvas 切割
+            showToast('正在處理高畫質切片...');
+            const proxyImg = new Image();
+            proxyImg.crossOrigin = 'Anonymous';
+            proxyImg.onload = () => drawAndSave(proxyImg);
+            proxyImg.onerror = () => {
+                showToast('受限於外部圖片安全政策，無法直接匯出 PNG');
+            };
+            proxyImg.src = `https://images.weserv.nl/?url=${encodeURIComponent(state.imageUrl)}`;
+        }
+
+        // 事件監聽綁定
+        modeGridBtn.addEventListener('click', () => setMode('grid'));
+        modeFullBtn.addEventListener('click', () => setMode('full'));
+
+        gapSlider.addEventListener('input', (e) => {
+            state.gap = parseInt(e.target.value, 10);
+            gapValue.textContent = `${state.gap} px`;
+            applyVisualSettings();
+        });
+
+        radiusSlider.addEventListener('input', (e) => {
+            state.radius = parseInt(e.target.value, 10);
+            radiusValue.textContent = `${state.radius} px`;
+            applyVisualSettings();
+        });
+
+        hoverToggle.addEventListener('change', (e) => {
+            state.hoverEffect = e.target.checked;
+            applyVisualSettings();
+        });
+
+        badgeToggle.addEventListener('change', (e) => {
+            state.showBadges = e.target.checked;
+            applyVisualSettings();
+        });
+
+        // Modal 控制事件
+        document.getElementById('closeModalBtn').addEventListener('click', closeTileModal);
+        tileModal.addEventListener('click', (e) => {
+            if (e.target === tileModal) closeTileModal();
+        });
+
+        document.getElementById('prevTileBtn').addEventListener('click', () => {
+            state.activeTileIndex = (state.activeTileIndex - 1 + 9) % 9;
+            updateModalContent();
+        });
+
+        document.getElementById('nextTileBtn').addEventListener('click', () => {
+            state.activeTileIndex = (state.activeTileIndex + 1) % 9;
+            updateModalContent();
+        });
+
+        document.getElementById('downloadSingleBtn').addEventListener('click', () => {
+            downloadTileSlice(state.activeTileIndex);
+        });
+
+        // 批次下載全部 9 張切片
+        document.getElementById('downloadAllBtn').addEventListener('click', async () => {
+            showToast('開始依序下載 9 張九宮格切片...');
+            for (let i = 0; i < 9; i++) {
+                await downloadTileSlice(i);
+                await new Promise(resolve => setTimeout(resolve, 350));
+            }
+        });
+
+        // 鍵盤左右鍵切換預覽與 ESC 關閉
+        document.addEventListener('keydown', (e) => {
+            if (tileModal.classList.contains('hidden')) return;
+            if (e.key === 'Escape') closeTileModal();
+            if (e.key === 'ArrowLeft') {
+                state.activeTileIndex = (state.activeTileIndex - 1 + 9) % 9;
+                updateModalContent();
+            }
+            if (e.key === 'ArrowRight') {
+                state.activeTileIndex = (state.activeTileIndex + 1) % 9;
+                updateModalContent();
+            }
+        });
+
+        // 深淺色模式切換
+        document.getElementById('themeToggle').addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+        });
+
+        // 更換圖片網址列切換
+        const urlInputBar = document.getElementById('urlInputBar');
+        const customImgUrl = document.getElementById('customImgUrl');
+
+        document.getElementById('toggleUrlBtn').addEventListener('click', () => {
+            urlInputBar.classList.toggle('hidden');
+        });
+
+        document.getElementById('applyUrlBtn').addEventListener('click', () => {
+            const url = customImgUrl.value.trim();
+            if (url) {
+                loadImage(url);
+                urlInputBar.classList.add('hidden');
+            }
+        });
+
+        document.getElementById('resetUrlBtn').addEventListener('click', () => {
+            customImgUrl.value = DEFAULT_IMAGE_URL;
+            loadImage(DEFAULT_IMAGE_URL);
+            urlInputBar.classList.add('hidden');
+        });
+
+        document.getElementById('retryBtn').addEventListener('click', () => {
+            customImgUrl.value = DEFAULT_IMAGE_URL;
+            loadImage(DEFAULT_IMAGE_URL);
+        });
+
+        // 啟動應用程式並載入指定圖片
+        window.addEventListener('DOMContentLoaded', () => {
+            loadImage(DEFAULT_IMAGE_URL);
+        });
+    </script>
+</body>
+</html>
